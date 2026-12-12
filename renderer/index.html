@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Contas CF</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar"><div class="brand"><span class="brand-icon">C</span><div><strong>Contas CF</strong><small>Comissão de funcionamento</small></div></div><span class="local">● Dados neste computador</span></header>
+  <main>
+    <section class="page-title"><div><p class="eyebrow">VISÃO GERAL</p><h1>Contas do mês</h1><p>Acompanhe movimentações, comprovantes e saldos.</p></div><button id="new-entry" class="primary">＋ Novo lançamento</button></section>
+    <section class="card context">
+      <div class="section-head"><div><h2>Identificação do mês</h2><p>Os dados da comissão são alterados em Parâmetros.</p></div><button id="open-parameters" class="secondary">⚙ Parâmetros</button></div>
+      <div class="grid five">
+        <label>Mês de referência<input id="month" type="month"></label>
+        <label>Comissão de funcionamento<input id="congregation" disabled></label>
+        <label>Cidade<input id="city" disabled></label>
+        <label>Estado<input id="state" disabled></label>
+        <label>Endereço do Salão<input id="address" disabled></label>
+      </div>
+    </section>
+    <section class="balance-heading"><div><h2>Saldos do mês</h2><p>Saldos disponíveis por conta.</p></div><button id="open-balances" class="secondary">Atualizar saldos</button></section>
+    <div id="balances" class="balance-grid"></div>
+    <section class="card ledger">
+      <div class="section-head"><div><h2>Lançamentos</h2><p>Ordenados por data, tipo e número do documento.</p></div><div class="actions"><button id="export" class="secondary">↓ Gerar PDFs</button><button id="new-entry-small" class="primary">＋ Lançar</button></div></div>
+      <div class="table-wrap"><table><thead><tr><th>DATA / DOCUMENTO</th><th>HISTÓRICO</th><th>CONTA</th><th>TIPO</th><th class="right">VALOR</th><th></th></tr></thead><tbody id="entries"></tbody></table></div>
+      <div id="empty" class="empty" hidden><div>▤</div><strong>Nenhum lançamento neste mês</strong><p>Adicione uma entrada, saída ou transferência para começar.</p></div>
+    </section>
+    <div class="bottom-grid">
+      <section class="card"><div class="section-head"><div><h2>Resumo do mês</h2><p>Conforme a segunda página do S-26.</p></div><button id="open-classification-summary" class="secondary">Resumo por classificação</button></div><div id="summary"></div></section>
+      <section class="card"><div class="section-head"><div><h2>Despesas futuras</h2><p>Reserva acumulada para despesas de grande valor.</p></div><button id="open-reserve" class="secondary">Movimentar reserva</button></div>
+        <div id="reserve-summary" class="reserve-summary"></div><p class="hint">Acompanhe acréscimos, reduções e baixas vinculadas a despesas.</p>
+      </section>
+    </div>
+  </main>
+  <dialog id="entry-dialog"><form id="entry-form"><div class="modal-head"><div><p class="eyebrow">MOVIMENTAÇÃO</p><h2 id="entry-title">Novo lançamento</h2></div><button type="button" class="close" data-close="entry-dialog">×</button></div>
+    <div class="modal-body">
+      <div class="grid three"><label>Tipo<select name="type" id="entry-type"><option value="expense">Saída</option><option value="income">Entrada</option><option value="transfer">Transferência</option></select></label><label>Data<input name="date" type="date" required></label><label>Valor (R$)<input name="amount" inputmode="decimal" required placeholder="0,00"></label></div>
+      <div class="grid three"><label>Conta / origem<select name="account" class="account-select"></select></label><label id="destination-label" hidden>Destino<select name="destination" class="account-select"></select></label><label id="category-label">Classificação<select name="category"></select></label><label>Documento / PIX<input name="document" required></label></div>
+      <label>Histórico<input name="description" required placeholder="Descreva a movimentação"></label>
+      <div class="attachment-row"><div><strong>Documento do lançamento</strong><small id="entry-attachment-name">Nenhum arquivo anexado</small></div><div class="actions"><button type="button" id="entry-attach" class="secondary">Anexar</button><button type="button" id="entry-download" class="text-button">Baixar</button><button type="button" id="entry-remove-attachment" class="text-button">Remover</button></div></div>
+      <div class="section-head receipts-head"><div><h3>Notas e comprovantes</h3><p>Associe uma ou mais notas ao lançamento.</p></div><button type="button" id="add-receipt" class="secondary">＋ Adicionar</button></div>
+      <div id="receipts"></div><p id="receipt-difference" class="hint"></p>
+      <div id="reserve-used-label"><label class="check"><input name="useReserve" type="checkbox"> Usar valor da reserva</label><label>Valor usado da reserva (R$)<input name="reserveUsed" inputmode="decimal" placeholder="0,00" disabled></label></div>
+    </div><div class="modal-footer"><button type="button" class="secondary" data-close="entry-dialog">Cancelar</button><button type="submit" class="primary">Salvar lançamento</button></div></form></dialog>
+  <dialog id="receipt-dialog"><form id="receipt-form"><div class="modal-head"><div><p class="eyebrow">DOCUMENTO MANUAL</p><h2>Gerar recibo S-24</h2></div><button type="button" class="close" data-close="receipt-dialog">×</button></div><div class="modal-body"><p>O recibo será gerado em PDF para impressão e assinatura. Depois, anexe a cópia assinada ao lançamento.</p><div class="grid two"><label>Data<input name="date" type="date" required></label><label>Valor (R$)<input name="amount" required inputmode="decimal"></label></div><label>Descrição<input name="description" required></label></div><div class="modal-footer"><button type="button" class="secondary" data-close="receipt-dialog">Cancelar</button><button class="primary">Gerar recibo</button></div></form></dialog>
+  <dialog id="parameters-dialog"><form id="parameters-form"><div class="modal-head"><h2>Parâmetros</h2><button type="button" class="close" data-close="parameters-dialog">×</button></div><div class="modal-body">
+    <div class="grid two"><label>Comissão de funcionamento<input name="congregation"></label><label>Cidade<input name="city"></label><label>Estado<input name="state"></label><label>Endereço do Salão<input name="address"></label></div>
+    <div class="section-head"><h3>Classificações de receitas</h3><button type="button" class="secondary" data-add-category="income">＋ Adicionar</button></div><div id="income-categories"></div>
+    <div class="section-head"><h3>Classificações de despesas</h3><button type="button" class="secondary" data-add-category="expense">＋ Adicionar</button></div><div id="expense-categories"></div>
+  </div><div class="modal-footer"><button type="button" class="secondary" data-close="parameters-dialog">Cancelar</button><button class="primary">Salvar parâmetros</button></div></form></dialog>
+  <dialog id="category-dialog"><form id="category-form"><div class="modal-head"><h2>Classificação</h2><button type="button" class="close" data-close="category-dialog">×</button></div><div class="modal-body"><label>Descrição<input name="description" required></label><label>Letra da coluna S<input name="letter" maxlength="1" pattern="[A-Za-z]" required></label></div><div class="modal-footer"><button type="button" class="secondary" data-close="category-dialog">Cancelar</button><button class="primary">Salvar classificação</button></div></form></dialog>
+  <dialog id="balances-dialog"><form id="balances-form"><div class="modal-head"><h2>Atualizar saldos iniciais</h2><button type="button" class="close" data-close="balances-dialog">×</button></div><div class="modal-body"><p>Informe os saldos iniciais do mês selecionado.</p><div class="grid two"><label>Donativos<input name="donations" inputmode="decimal"></label><label>Conta bancária/cofre<input name="bank" inputmode="decimal"></label><label>Outra<input name="other" inputmode="decimal"></label><label>Reserva inicial<input name="reserveOpening" inputmode="decimal"></label></div><button id="previous" type="button" class="secondary">Resgatar saldo do mês anterior</button></div><div class="modal-footer"><button type="button" class="secondary" data-close="balances-dialog">Cancelar</button><button class="primary">Salvar saldos</button></div></form></dialog>
+  <dialog id="reserve-dialog"><div class="modal-head"><h2>Movimentações da reserva</h2><button type="button" class="close" data-close="reserve-dialog">×</button></div><div class="modal-body"><p>A baixa vinculada a uma despesa é alterada no próprio lançamento.</p><div id="reserve-list"></div><button id="add-reserve" class="secondary">＋ Acrescentar ou diminuir</button></div><div class="modal-footer"><button type="button" class="secondary" data-close="reserve-dialog">Fechar</button></div></dialog>
+  <dialog id="reserve-edit-dialog"><form id="reserve-form"><div class="modal-head"><h2>Movimentar reserva</h2><button type="button" class="close" data-close="reserve-edit-dialog">×</button></div><div class="modal-body"><div class="grid two"><label>Tipo<select name="type"><option value="increase">Acréscimo</option><option value="decrease">Diminuição</option></select></label><label>Data<input name="date" type="date" required></label></div><label>Histórico<input name="description" required></label><label>Valor (R$)<input name="amount" inputmode="decimal" required></label></div><div class="modal-footer"><button type="button" class="secondary" data-close="reserve-edit-dialog">Cancelar</button><button class="primary">Salvar</button></div></form></dialog>
+  <dialog id="attachments-dialog"><div class="modal-head"><h2>Arquivos anexados</h2><button type="button" class="close" data-close="attachments-dialog">×</button></div><div id="attachments-list" class="modal-body"></div><div class="modal-footer"><button type="button" class="secondary" data-close="attachments-dialog">Fechar</button></div></dialog>
+  <dialog id="classification-summary-dialog"><div class="modal-head"><div><p class="eyebrow">RELATÓRIO MENSAL · S-44</p><h2>Resumo por classificação</h2></div><button type="button" class="close" data-close="classification-summary-dialog">×</button></div><div id="classification-summary" class="modal-body"></div><div class="modal-footer"><button type="button" class="secondary" data-close="classification-summary-dialog">Fechar</button></div></dialog>
+  <dialog id="export-choice"><div class="modal-head"><h2>Relatórios existentes</h2></div><div class="modal-body"><p>Já existem relatórios S-26 ou S-44 neste mês. Gere novos arquivos ou substitua os relatórios existentes. Os comprovantes nunca serão substituídos.</p></div><div class="modal-footer"><button id="export-cancel" class="secondary">Cancelar</button><button id="export-new" class="secondary">Gerar novos</button><button id="export-replace" class="primary">Substituir relatórios</button></div></dialog>
+  <dialog id="message-dialog"><div class="modal-head"><h2 id="message-title"></h2></div><div class="modal-body"><p id="message-text"></p></div><div class="modal-footer"><button id="message-cancel" class="secondary">Cancelar</button><button id="message-ok" class="primary">OK</button></div></dialog>
+  <script src="ordering.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
