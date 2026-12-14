@@ -1,0 +1,6 @@
+{
+  "appId": "br.org.contascf.mobile",
+  "appName": "Contas CF",
+  "webDir": "android-web",
+  "android": { "allowMixedContent": false }
+}

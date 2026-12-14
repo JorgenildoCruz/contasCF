@@ -1,0 +1,11 @@
+body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+.mobile-nav { position: fixed; z-index: 20; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-around; background: #fff; border-top: 1px solid #d5deea; padding: 8px 2px calc(8px + env(safe-area-inset-bottom)); }
+.mobile-nav button { flex: 1; background: transparent; border: 0; padding: 8px 2px; color: #173c60; font-size: 11px; }
+dialog { max-width: calc(100vw - 20px); max-height: calc(100dvh - 24px); }
+@media (max-width: 700px) {
+  main { padding-left: 12px; padding-right: 12px; }
+  .topbar { padding-left: 12px; padding-right: 12px; }
+  .topbar .local { font-size: 10px; }
+  .section-head, .page-title { flex-wrap: wrap; gap: 10px; }
+  .actions { flex-wrap: wrap; }
+}

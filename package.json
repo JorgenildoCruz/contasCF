@@ -1,28 +1,70 @@
 {
   "name": "contascf",
-  "version": "1.1.01",
+  "version": "1.1.21",
   "description": "Contas da comissão de funcionamento",
   "main": "index.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test",
-    "dist": "electron-builder --win portable"
+    "dist": "electron-builder --win portable",
+    "android:prepare": "node android-build\\prepare.js",
+    "android:sync": "npm run android:prepare && cap sync android",
+    "android:apk": "npm run android:sync && cd android && gradlew.bat assembleDebug"
   },
   "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "dependencies": {
-    "pdf-lib": "^1.17.1"
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@capacitor/android": "7.6.7",
+    "@capacitor/core": "7.6.7",
+    "exceljs": "^1.7.0",
+    "firebase": "^13.5.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {
-    "electron": "^39.0.0",
-    "electron-builder": "^26.0.12",
-    "pdfjs-dist": "^5.4.449"
+    "electron": "^45.7.0",
+    "electron-builder": "^25.1.8",
+    "fake-indexeddb": "^6.2.5",
+    "@capacitor/cli": "7.6.7"
+  },
+  "overrides": {
+    "tar": "^8.1.7",
+    "minimatch@>=7.0.0 <11.0.8": "^11.0.12"
   },
   "build": {
     "appId": "br.org.contascf.desktop",
     "productName": "Contas CF",
-    "directories": { "output": "dist" },
-    "files": ["index.js", "preload.js", "lib/**/*", "renderer/**/*", "package.json"],
-    "extraResources": [{ "from": "Modelo", "to": "Modelo" }],
-    "win": { "target": "portable" }
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "index.js",
+      "preload.js",
+      "lib/**/*",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "Modelo",
+        "to": "Modelo"
+      }
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "renderer/assets/icon.ico"
+    },
+    "portable": {
+      "splashImage": "renderer/assets/portable-splash.bmp"
+    }
+  },
+  "allowScripts": {
+    "electron@45.7.0": true,
+    "electron-winstaller@5.4.0": true,
+    "@firebase/util@1.15.4": true,
+    "protobufjs@7.6.6": true
   }
 }
