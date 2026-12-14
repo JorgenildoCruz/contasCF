@@ -1,6 +1,7 @@
 node_modules/
 dist/
 Dados/
+Relatórios/
 android-web/
 android/.gradle/
 android/**/build/
