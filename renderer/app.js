@@ -4,7 +4,7 @@ const labels = { donations: 'Donativos', bank: 'Conta bancária/cofre', other: '
 const accounts = Object.keys(labels);
 const today = new Date();
 const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-let month = currentMonth, data, parameters, parameterDraft, draft, editIndex = -1, descriptionEdited = false;
+let month = currentMonth, data, parameters, parameterDraft, draft, editIndex = -1, descriptionEdited = false, reserveUsedEdited = false;
 const money = cents => (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const inputMoney = cents => (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -45,8 +45,22 @@ function calculate() {
     }
   }
   const closing = Object.fromEntries(accounts.map(a => [a, data.opening[a] + incoming[a] - outgoing[a]]));
-  const reserve = data.reserveOpening + data.reserveMovements.reduce((n, m) => n + (m.type === 'increase' ? m.amount : -m.amount), 0) - data.entries.reduce((n, e) => n + (e.reserveUsed || 0), 0);
-  return { incoming, outgoing, closing, categories, total: accounts.reduce((n, a) => n + closing[a], 0), reserve };
+  const reserveOpenings = data.reserveOpenings || {};
+  const reserveBalances = Object.create(null);
+  for (const [reserveId, amount] of Object.entries(reserveOpenings)) reserveBalances[reserveId] = amount;
+  for (const movement of data.reserveMovements || []) {
+    if (!movement.reserveId) continue;
+    reserveBalances[movement.reserveId] = (reserveBalances[movement.reserveId] || 0) + (movement.type === 'increase' ? movement.amount : -movement.amount);
+  }
+  for (const entry of data.entries) {
+    if (entry.reserveId && entry.reserveUsed) reserveBalances[entry.reserveId] = (reserveBalances[entry.reserveId] || 0) - entry.reserveUsed;
+  }
+  const namedReserve = Object.values(reserveBalances).reduce((n, amount) => n + amount, 0);
+  const legacyMovements = (data.reserveMovements || []).reduce((n, m) => n + (!m.reserveId ? (m.type === 'increase' ? m.amount : -m.amount) : 0), 0);
+  const legacyUsed = data.entries.reduce((n, e) => n + (e.reserveId ? 0 : (e.reserveUsed || 0)), 0);
+  const legacyReserve = data.reserveOpening + legacyMovements - legacyUsed;
+  const reserve = legacyReserve + namedReserve;
+  return { incoming, outgoing, closing, categories, total: accounts.reduce((n, a) => n + closing[a], 0), reserve, reserveBalances, legacyReserve };
 }
 function showClassificationSummary() {
   const s = calculate();
@@ -60,7 +74,7 @@ function showClassificationSummary() {
     line('Saldo após receitas', opening + income) +
     section('Despesas por classificação', s.categories.expense, expense) +
     line('Saldo final do mês', s.total) +
-    section('Despesas futuras de grande valor', { 'Reserva acumulada': s.reserve }, s.reserve) +
+    section('Reservas futuras', Object.fromEntries(futureReserves().map(reserve => [reserve.name, s.reserveBalances[reserve.id] || 0])), s.reserve) +
     line('Saldo disponível para a comissão', Math.max(0, s.total - s.reserve)) +
     (s.total < s.reserve ? '<p class="hint warning">Conforme o S-44, o saldo disponível é apresentado como zero quando o resultado é negativo.</p>' : '');
   $('#classification-summary-dialog').showModal();
@@ -142,11 +156,13 @@ function render() {
   $('#entries').innerHTML = entries.map(e => {
     const difference = e.receipts.length && receiptMath.total(e.receipts) !== e.amount;
     const hasAttachments = e.attachment || e.receipts.some(r => r.attachment || r.difference?.attachment);
-    return `<tr><td><div class="entry-date-status">${entryStatusIcon(e)}<div>${dateBR(e.date)}<small>${escapeHtml(e.document)}</small></div></div></td><td><strong>${escapeHtml(e.description)}</strong><small>${escapeHtml(e.category || 'Transferência entre contas')}${difference ? ' · <span class="warning">Comprovantes divergentes</span>' : ''}</small></td><td>${escapeHtml(labels[e.account])}${e.type === 'transfer' ? ` → ${escapeHtml(labels[e.destination])}` : ''}</td><td><span class="pill">${{ income: 'Entrada', expense: 'Saída', transfer: 'Transferência' }[e.type]}</span></td><td class="right amount-${e.type}"><strong>${money(e.amount)}</strong></td><td><div class="row-actions">${hasAttachments ? `<button data-action="attachments" data-id="${escapeHtml(e.id)}" title="Ver anexos" aria-label="Ver anexos">📎</button>` : ''}<button data-action="edit" data-id="${escapeHtml(e.id)}">Editar</button><button data-action="receipt" data-id="${escapeHtml(e.id)}">Recibo</button><button data-action="delete" data-id="${escapeHtml(e.id)}">Excluir</button></div></td></tr>`;
+    return `<tr><td><div class="entry-date-status">${entryStatusIcon(e)}<div>${dateBR(e.date)}<small>${escapeHtml(e.document)}</small></div></div></td><td><strong>${escapeHtml(e.description)}</strong><small>${escapeHtml(e.category || 'Transferência entre contas')}${difference ? ' · <span class="warning">Comprovantes divergentes</span>' : ''}</small></td><td>${escapeHtml(labels[e.account])}${e.type === 'transfer' ? ` → ${escapeHtml(labels[e.destination])}` : ''}</td><td><span class="pill">${{ income: 'Entrada', expense: 'Saída', transfer: 'Transferência' }[e.type]}</span></td><td class="right amount-${e.type}"><strong>${money(e.amount)}</strong></td><td><div class="row-actions">${hasAttachments ? `<button data-action="attachments" data-id="${escapeHtml(e.id)}" title="Ver anexos" aria-label="Ver anexos">📎</button>` : ''}<button data-action="view" data-id="${escapeHtml(e.id)}">Visualizar</button><button data-action="edit" data-id="${escapeHtml(e.id)}">Editar</button><button data-action="receipt" data-id="${escapeHtml(e.id)}">Recibo</button><button data-action="delete" data-id="${escapeHtml(e.id)}">Excluir</button></div></td></tr>`;
   }).join('');
   $('#empty').hidden = !!entries.length;
   $('#summary').innerHTML = accounts.map(a => `<div class="summary-row"><span>${labels[a]}<small> · inicial ${money(data.opening[a])} + ${money(s.incoming[a])} − ${money(s.outgoing[a])}</small></span><strong>${money(s.closing[a])}</strong></div>`).join('') + `<div class="summary-row total"><span>Saldo disponível no fim do mês</span><strong>${money(s.total)}</strong></div>`;
-  $('#reserve-summary').innerHTML = `<span>Inicial: ${money(data.reserveOpening)}<br>Reserva no fim do mês</span><strong>${money(s.reserve)}</strong>`;
+  const namedRows = futureReserves().map(reserve =>
+    `<div class="summary-row reserve-future-row"><span>${escapeHtml(reserve.name)}</span><div class="reserve-future-actions"><strong>${money(s.reserveBalances[reserve.id] || 0)}</strong><button type="button" class="secondary" data-reserve-detail="${escapeHtml(reserve.id)}">Detalhes</button></div></div>`).join('');
+  $('#reserve-summary').innerHTML = namedRows || '<p class="hint">Nenhuma despesa futura cadastrada.</p>';
   renderMonthDocuments();
 }
 function settings() {
@@ -172,6 +188,16 @@ async function load(selected) {
 function accountOptions() { return accounts.map(a => `<option value="${a}">${labels[a]}</option>`).join(''); }
 function sortedCategories(categories) {
   return [...categories].sort((a, b) => a.description.localeCompare(b.description, 'pt-BR', { sensitivity: 'base', numeric: true }));
+}
+function futureReserves() { return parameters?.futureReserves || []; }
+function enabledFutureReserves(date = `${month}-${String(today.getDate()).padStart(2, '0')}`) {
+  return futureReserves().filter(reserve =>
+    reserve.active &&
+    (!reserve.startDate || reserve.startDate <= date) &&
+    (!reserve.endDate || reserve.endDate >= date));
+}
+function reserveName(reserveId) {
+  return futureReserves().find(reserve => reserve.id === reserveId)?.name || '';
 }
 function sortedCongregations() {
   return [...(parameters.congregations || [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base', numeric: true }));
@@ -217,12 +243,32 @@ function toggleType() {
   $('#entry-form').elements.category.required = type !== 'transfer';
   $('#reserve-used-label').hidden = type !== 'expense';
   const f = $('#entry-form').elements;
-  f.reserveUsed.disabled = type !== 'expense' || !f.useReserve.checked;
+  const reserveEnabled = type === 'expense' && f.useReserve.checked;
+  $('#reserve-used-fields').hidden = !reserveEnabled;
+  f.reserveUsed.disabled = !reserveEnabled;
+  f.reserveId.disabled = !reserveEnabled;
+  const enabled = enabledFutureReserves(f.date.value || `${month}-01`);
+  f.reserveId.innerHTML = '<option value="">Selecione uma reserva</option>' + enabled.map(reserve => `<option value="${escapeHtml(reserve.id)}">${escapeHtml(reserve.name)}</option>`).join('');
+  const old = editIndex >= 0 ? data.entries[editIndex] : null;
+  if (old?.reserveId && !enabled.some(reserve => reserve.id === old.reserveId)) {
+    f.reserveId.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(old.reserveId)}">${escapeHtml(reserveName(old.reserveId) || 'Reserva removida')} (fora do período atual)</option>`);
+  }
   const current = f.category.value;
   const categories = sortedCategories(parameters.categories[type] || []);
   f.category.innerHTML = '<option value="">Selecione uma classificação</option>' + categories.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.description)} (${escapeHtml(c.letter)})</option>`).join('');
   if (categories.some(c => c.id === current)) f.category.value = current;
   updateEntryCongregation();
+}
+function syncReserveUsedWithAmount() {
+  const f = $('#entry-form').elements;
+  if (!f.useReserve.checked || f.type.value !== 'expense') return;
+  if (reserveUsedEdited) return;
+  try {
+    const amount = parseMoney(f.amount.value, 'lançamento');
+    if (amount > 0) f.reserveUsed.value = inputMoney(amount);
+  } catch {
+    f.reserveUsed.value = '';
+  }
 }
 function suggestDescription() {
   if (descriptionEdited) return;
@@ -259,6 +305,7 @@ function openEntry(index = -1) {
   form.elements.amount.value = e.amount ? inputMoney(e.amount) : '';
   form.elements.reserveUsed.value = e.reserveUsed ? inputMoney(e.reserveUsed) : '';
   form.elements.useReserve.checked = !!e.reserveUsed;
+  reserveUsedEdited = !!e.reserveUsed;
   const congregations = sortedCongregations();
   form.elements.congregationId.innerHTML = congregationOptions();
   if (e.congregationId && !congregations.some(c => c.id === e.congregationId)) form.elements.congregationId.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(e.congregationId)}">${escapeHtml(e.congregationName || 'Congregação removida')} (cadastro removido)</option>`);
@@ -266,6 +313,7 @@ function openEntry(index = -1) {
   descriptionEdited = index >= 0;
   $('#entry-title').textContent = index < 0 ? 'Novo lançamento' : 'Editar lançamento';
   toggleType();
+  if (e.reserveId) form.elements.reserveId.value = e.reserveId;
   const categories = parameters.categories[e.type] || [];
   let selected = categories.find(c => c.id === e.categoryId) || categories.find(c => c.description === e.category && c.letter === (e.categoryLetter || c.letter));
   if (!selected && e.category) {
@@ -277,12 +325,14 @@ function openEntry(index = -1) {
   renderDraft(); $('#entry-dialog').showModal();
 }
 $('#entry-type').addEventListener('change', () => { descriptionEdited = false; toggleType(); suggestDescription(); renderDraft(); });
-$('#entry-form').elements.useReserve.addEventListener('change', event => { $('#entry-form').elements.reserveUsed.disabled = !event.target.checked; });
+$('#entry-form').elements.useReserve.addEventListener('change', event => { toggleType(); if (event.target.checked) syncReserveUsedWithAmount(); });
+$('#entry-form').elements.date.addEventListener('change', () => { if ($('#entry-form').elements.type.value === 'expense') toggleType(); });
 $('#entry-form').elements.category.addEventListener('change', () => { descriptionEdited = false; updateEntryCongregation(); suggestDescription(); });
 $('#entry-form').elements.congregationId.addEventListener('change', () => { descriptionEdited = false; updateEntryCongregation(); suggestDescription(); });
 $('#entry-form').elements.document.addEventListener('input', suggestDescription);
 $('#entry-form').elements.description.addEventListener('input', () => { descriptionEdited = true; });
-$('#entry-form').elements.amount.addEventListener('input', updateDifference);
+$('#entry-form').elements.amount.addEventListener('input', () => { updateDifference(); syncReserveUsedWithAmount(); });
+$('#entry-form').elements.reserveUsed.addEventListener('input', () => { reserveUsedEdited = true; });
 $('#new-entry').onclick = $('#new-entry-small').onclick = () => openEntry();
 $('#add-receipt').onclick = () => { draft.receipts.push({ id: id(), company: '', document: '', date: '', description: '', amountText: '', attachment: null }); renderDraft(); };
 $('#receipts').addEventListener('input', event => {
@@ -368,7 +418,7 @@ $('#entry-form').addEventListener('submit', run(async event => {
   const selected = (parameters.categories[f.type.value] || []).find(c => c.id === f.category.value);
   const old = editIndex >= 0 ? data.entries[editIndex] : null;
   const category = f.category.value === '__legacy__' ? { id: old?.categoryId || '', description: old?.category, letter: old?.categoryLetter || '' } : selected;
-  const entry = { id: editIndex < 0 ? id() : data.entries[editIndex].id, type: f.type.value, date: f.date.value, amount: parseMoney(f.amount.value, 'lançamento'), account: f.account.value, destination: f.destination.value, document: f.document.value.trim(), category: f.type.value === 'transfer' ? '' : category?.description || '', categoryId: category?.id || '', categoryLetter: category?.letter || '', description: normalizeTypedHistory(f.description.value.trim()), reserveUsed: f.type.value === 'expense' && f.useReserve.checked ? parseMoney(f.reserveUsed.value, 'baixa da reserva') : 0, attachment: draft.attachment, receipts };
+  const entry = { id: editIndex < 0 ? id() : data.entries[editIndex].id, type: f.type.value, date: f.date.value, amount: parseMoney(f.amount.value, 'lançamento'), account: f.account.value, destination: f.destination.value, document: f.document.value.trim(), category: f.type.value === 'transfer' ? '' : category?.description || '', categoryId: category?.id || '', categoryLetter: category?.letter || '', description: normalizeTypedHistory(f.description.value.trim()), reserveUsed: f.type.value === 'expense' && f.useReserve.checked ? parseMoney(f.reserveUsed.value, 'baixa da reserva') : 0, ...(f.type.value === 'expense' && f.useReserve.checked ? { reserveId: f.reserveId.value } : {}), attachment: draft.attachment, receipts };
   if (entry.type === 'income' && category?.maintenanceFee) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(f.referenceMonth.value)) throw new Error('Informe o mês de referência da manutenção.');
     entry.referenceMonth = f.referenceMonth.value;
@@ -390,6 +440,8 @@ $('#entry-form').addEventListener('submit', run(async event => {
     entry.congregationName = old.congregationName;
   }
   if (f.type.value === 'expense' && f.useReserve.checked && !entry.reserveUsed) throw new Error('Informe o valor usado da reserva.');
+  if (f.type.value === 'expense' && f.useReserve.checked && !entry.reserveId) throw new Error('Selecione uma reserva futura.');
+  if (f.type.value === 'expense' && f.useReserve.checked && editIndex < 0 && !enabledFutureReserves(entry.date).some(reserve => reserve.id === entry.reserveId)) throw new Error('Selecione uma reserva futura ativa e habilitada no período da despesa.');
   if (entry.date.slice(0, 7) !== month) throw new Error('A data do lançamento deve pertencer ao mês selecionado.');
   if (entry.type === 'transfer' && entry.account === entry.destination) throw new Error('Origem e destino devem ser diferentes.');
   const sum = receiptMath.total(receipts);
@@ -403,6 +455,7 @@ $('#entries').addEventListener('click', run(async event => {
   const button = event.target.closest('[data-action]'); if (!button) return;
   const index = data.entries.findIndex(e => e.id === button.dataset.id); if (index < 0) throw new Error('Lançamento não encontrado.');
   const entry = data.entries[index];
+  if (button.dataset.action === 'view') showEntryView(entry);
   if (button.dataset.action === 'edit') openEntry(index);
   if (button.dataset.action === 'attachments') showAttachments(entry);
   if (button.dataset.action === 'delete' && await message('Excluir lançamento', 'O lançamento e seus comprovantes serão removidos dos dados deste mês. Continuar?', true, 'Excluir')) {
@@ -446,8 +499,9 @@ async function openParameters() {
   }
   parameterDraft.congregations ||= [];
   parameterDraft.documentCategories ||= [];
+  parameterDraft.futureReserves ||= [];
   f.maintenancePerPublisher.value = parameterDraft.maintenancePerPublisher == null ? '' : inputMoney(parameterDraft.maintenancePerPublisher);
-  renderCategories(); renderCongregations(); renderDocumentCategories(); $('#parameters-dialog').showModal();
+  renderCategories(); renderCongregations(); renderDocumentCategories(); renderFutureReserves(); $('#parameters-dialog').showModal();
 }
 $('#parameters-dialog').addEventListener('close', () => { parametersOpenToken++; $('#parameters-form').elements.statementPassword.value = ''; });
 function renderCategories() {
@@ -455,6 +509,16 @@ function renderCategories() {
     const categories = sortedCategories(parameterDraft.categories[type]);
     $(`#${type}-categories`).innerHTML = categories.map(c => `<div class="list-row"><span><strong>${escapeHtml(c.description)}</strong><small>Sigla: ${escapeHtml(c.letter)}${type === 'expense' && c.fixedExpense ? ' · Despesa fixa' : ''}</small></span><div class="actions"><button type="button" class="text-button" data-edit-category="${type}" data-id="${escapeHtml(c.id)}">Editar</button><button type="button" class="text-button danger" data-delete-category="${type}" data-id="${escapeHtml(c.id)}">Excluir</button></div></div>`).join('') || '<p class="hint">Nenhuma classificação cadastrada.</p>';
   }
+}
+function renderFutureReserves() {
+  $('#future-reserves').innerHTML = [...(parameterDraft.futureReserves || [])]
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    .map(reserve => {
+      const period = reserve.startDate || reserve.endDate
+        ? ` · ${reserve.startDate ? dateBR(reserve.startDate) : 'Sem início'} até ${reserve.endDate ? dateBR(reserve.endDate) : 'Sem fim'}`
+        : ' · Sem limite de período';
+      return `<div class="list-row"><span><strong>${escapeHtml(reserve.name)}</strong><small>${reserve.active ? 'Ativa' : 'Inativa'}${period}</small></span><div class="actions"><button type="button" class="text-button" data-edit-future-reserve="${escapeHtml(reserve.id)}">Editar</button><button type="button" class="text-button danger" data-delete-future-reserve="${escapeHtml(reserve.id)}">Excluir</button></div></div>`;
+    }).join('') || '<p class="hint">Nenhuma reserva futura cadastrada.</p>';
 }
   function renderCongregations() {
     const list = [...parameterDraft.congregations].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base', numeric: true }));
@@ -553,6 +617,39 @@ $('#parameters-form').addEventListener('click', run(async event => {
   }
 }));
 $('#category-form').elements.letter.addEventListener('input', event => { event.target.value = event.target.value.toUpperCase(); });
+$('#add-future-reserve').onclick = () => openFutureReserve();
+function openFutureReserve(reserveId = '') {
+  const reserve = (parameterDraft.futureReserves || []).find(item => item.id === reserveId);
+  const form = $('#future-reserve-form');
+  form.dataset.id = reserveId;
+  form.elements.name.value = reserve?.name || '';
+  form.elements.active.checked = reserve ? reserve.active : true;
+  form.elements.startDate.value = reserve?.startDate || '';
+  form.elements.endDate.value = reserve?.endDate || '';
+  $('#future-reserve-dialog').showModal();
+}
+$('#future-reserves').addEventListener('click', run(async event => {
+  const button = event.target.closest('button'); if (!button) return;
+  if (button.dataset.editFutureReserve) openFutureReserve(button.dataset.editFutureReserve);
+  if (button.dataset.deleteFutureReserve && await message('Excluir reserva futura', 'A reserva será removida dos parâmetros. Movimentações e lançamentos já registrados serão preservados.', true, 'Excluir')) {
+    parameterDraft.futureReserves = parameterDraft.futureReserves.filter(reserve => reserve.id !== button.dataset.deleteFutureReserve);
+    renderFutureReserves();
+  }
+}));
+$('#future-reserve-form').addEventListener('submit', run(async event => {
+  event.preventDefault();
+  const form = event.currentTarget, reserveId = form.dataset.id;
+  const name = form.elements.name.value.trim();
+  const startDate = form.elements.startDate.value, endDate = form.elements.endDate.value;
+  if (!name) throw new Error('Informe o nome da reserva futura.');
+  if (startDate && endDate && endDate < startDate) throw new Error('O fim da utilização não pode ser anterior ao início.');
+  if ((parameterDraft.futureReserves || []).some(reserve => reserve.id !== reserveId && reserve.name.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR'))) throw new Error('Já existe uma reserva com esse nome.');
+  const reserve = { id: reserveId || id(), name, active: form.elements.active.checked, startDate, endDate };
+  const reserves = parameterDraft.futureReserves ||= [];
+  const index = reserves.findIndex(item => item.id === reserveId);
+  if (index < 0) reserves.push(reserve); else reserves[index] = reserve;
+  renderFutureReserves(); $('#future-reserve-dialog').close();
+}));
 $('#category-form').addEventListener('submit', run(async event => {
   event.preventDefault();
   const f = event.currentTarget.elements, type = event.currentTarget.dataset.type, categoryId = event.currentTarget.dataset.id;
@@ -619,6 +716,9 @@ function openBalances() {
   const f = $('#balances-form').elements;
   for (const a of accounts) f[a].value = inputMoney(data.opening[a]);
   f.reserveOpening.value = inputMoney(data.reserveOpening);
+  data.reserveOpenings ||= {};
+  $('#reserve-opening-fields').innerHTML = futureReserves().map(reserve =>
+    `<label>${escapeHtml(reserve.name)}<input name="reserveOpening-${escapeHtml(reserve.id)}" inputmode="decimal" value="${inputMoney(data.reserveOpenings[reserve.id] || 0)}"></label>`).join('') || '<p class="hint">Nenhuma reserva futura cadastrada.</p>';
   $('#balances-dialog').showModal();
 }
 $('#open-balances').onclick = openBalances;
@@ -628,28 +728,54 @@ $('#previous').onclick = run(async () => {
   const f = $('#balances-form').elements;
   for (const a of accounts) f[a].value = inputMoney(previous.closing[a]);
   f.reserveOpening.value = inputMoney(previous.reserve);
+  for (const reserve of futureReserves()) {
+    const field = f[`reserveOpening-${reserve.id}`];
+    if (field) field.value = inputMoney(previous.reserveBalances?.[reserve.id] || 0);
+  }
 });
 $('#balances-form').addEventListener('submit', run(async event => {
   event.preventDefault(); const f = event.currentTarget.elements, next = settings();
   for (const a of accounts) next.opening[a] = parseMoney(f[a].value, labels[a], true);
   next.reserveOpening = parseMoney(f.reserveOpening.value, 'reserva inicial');
+  next.reserveOpenings = {};
+  for (const reserve of futureReserves()) {
+    const field = f[`reserveOpening-${reserve.id}`];
+    if (field) next.reserveOpenings[reserve.id] = parseMoney(field.value, reserve.name);
+  }
   await save(next); $('#balances-dialog').close();
 }));
 function showReserve() {
   const manual = data.reserveMovements.map(m => ({ ...m, automatic: false }));
-  const automatic = data.entries.filter(e => e.reserveUsed).map(e => ({ id: e.id, date: e.date, description: e.description, amount: e.reserveUsed, type: 'decrease', automatic: true }));
+  const automatic = data.entries.filter(e => e.reserveUsed).map(e => ({ id: e.id, date: e.date, description: e.description, amount: e.reserveUsed, reserveId: e.reserveId, type: 'decrease', automatic: true }));
   const rows = [...manual, ...automatic].sort((a, b) => a.date.localeCompare(b.date) || a.description.localeCompare(b.description, 'pt-BR'));
-  $('#reserve-list').innerHTML = rows.map(r => `<div class="list-row"><span><strong>${escapeHtml(r.description)}</strong><small>${dateBR(r.date)} · ${r.automatic ? 'Baixa por despesa' : r.type === 'increase' ? 'Acréscimo' : 'Diminuição'} · ${money(r.amount)}</small></span>${r.automatic ? `<button class="text-button" data-reserve-entry="${escapeHtml(r.id)}">Editar lançamento</button>` : `<div class="actions"><button class="text-button" data-reserve-edit="${escapeHtml(r.id)}">Editar</button><button class="text-button danger" data-reserve-delete="${escapeHtml(r.id)}">Excluir</button></div>`}</div>`).join('') || '<p>Nenhuma movimentação neste mês.</p>';
+  const s = calculate();
+  $('#reserve-summary-dialog').innerHTML = futureReserves().map(reserve =>
+    `<div class="summary-row"><span>${escapeHtml(reserve.name)}</span><strong>${money(s.reserveBalances[reserve.id] || 0)}</strong></div>`).join('') || '<p class="hint">Nenhuma reserva futura cadastrada.</p>';
+  $('#reserve-list').innerHTML = rows.map(r => {
+    const reserve = r.automatic ? reserveName(r.reserveId) : reserveName(r.reserveId);
+    return `<div class="list-row"><span><strong>${escapeHtml(r.description)}</strong><small>${dateBR(r.date)} · ${reserve ? `${escapeHtml(reserve)} · ` : ''}${r.automatic ? 'Baixa por despesa' : r.type === 'increase' ? 'Acréscimo' : 'Diminuição'} · ${money(r.amount)}</small></span>${r.automatic ? `<button class="text-button" data-reserve-entry="${escapeHtml(r.id)}">Editar lançamento</button>` : `<div class="actions"><button class="text-button" data-reserve-edit="${escapeHtml(r.id)}">Editar</button><button class="text-button danger" data-reserve-delete="${escapeHtml(r.id)}">Excluir</button></div>`}</div>`;
+  }).join('') || '<p>Nenhuma movimentação neste mês.</p>';
 }
 $('#open-reserve').onclick = () => { showReserve(); $('#reserve-dialog').showModal(); };
 function editReserve(movement) {
   const form = $('#reserve-form'), f = form.elements;
   form.dataset.id = movement?.id || '';
   f.type.value = movement?.type || 'increase'; f.date.value = movement?.date || `${month}-01`;
+  f.reserveId.innerHTML = enabledFutureReserves(f.date.value).map(reserve => `<option value="${escapeHtml(reserve.id)}">${escapeHtml(reserve.name)}</option>`).join('');
+  if (!f.reserveId.innerHTML) f.reserveId.innerHTML = '<option value="">Nenhuma reserva habilitada</option>';
+  if (movement?.reserveId && !enabledFutureReserves(f.date.value).some(reserve => reserve.id === movement.reserveId)) {
+    f.reserveId.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(movement.reserveId)}">${escapeHtml(reserveName(movement.reserveId) || 'Reserva removida')} (fora do período atual)</option>`);
+  }
+  f.reserveId.value = movement?.reserveId || '';
   f.description.value = movement?.description || ''; f.amount.value = movement ? inputMoney(movement.amount) : '';
   $('#reserve-edit-dialog').showModal();
 }
 $('#add-reserve').onclick = () => editReserve();
+$('#reserve-form').elements.date.addEventListener('change', () => {
+  const f = $('#reserve-form').elements;
+  f.reserveId.innerHTML = enabledFutureReserves(f.date.value).map(reserve => `<option value="${escapeHtml(reserve.id)}">${escapeHtml(reserve.name)}</option>`).join('');
+  if (!f.reserveId.innerHTML) f.reserveId.innerHTML = '<option value="">Nenhuma reserva habilitada</option>';
+});
 $('#reserve-list').addEventListener('click', run(async event => {
   const b = event.target.closest('button'); if (!b) return;
   if (b.dataset.reserveEntry) {
@@ -665,10 +791,46 @@ $('#reserve-list').addEventListener('click', run(async event => {
 }));
 $('#reserve-form').addEventListener('submit', run(async event => {
   event.preventDefault(); const f = event.currentTarget.elements, movementId = event.currentTarget.dataset.id;
-  const movement = { id: movementId || id(), type: f.type.value, date: f.date.value, description: f.description.value.trim(), amount: parseMoney(f.amount.value, 'movimentação da reserva') };
+  if (!f.reserveId.value) throw new Error('Selecione uma reserva futura habilitada.');
+  if (!enabledFutureReserves(f.date.value).some(reserve => reserve.id === f.reserveId.value)) throw new Error('A reserva selecionada não está habilitada nesta data.');
+  const movement = { id: movementId || id(), type: f.type.value, date: f.date.value, reserveId: f.reserveId.value, description: f.description.value.trim(), amount: parseMoney(f.amount.value, 'movimentação da reserva') };
   const next = settings(), i = next.reserveMovements.findIndex(m => m.id === movementId);
   if (i < 0) next.reserveMovements.push(movement); else next.reserveMovements[i] = movement;
   await save(next); $('#reserve-edit-dialog').close(); showReserve();
+}));
+$('#open-reserve-statement').onclick = () => {
+  const form = $('#reserve-statement-form');
+  form.elements.reserveId.innerHTML = futureReserves().map(reserve =>
+    `<option value="${escapeHtml(reserve.id)}">${escapeHtml(reserve.name)}</option>`).join('');
+  form.elements.reserveId.disabled = !futureReserves().length;
+  form.elements.start.value = `${today.getFullYear()}-01-01`;
+  form.elements.end.value = `${today.getFullYear()}-12-31`;
+  $('#reserve-statement-preview').innerHTML = futureReserves().length ? '<p class="hint">Informe o período e consulte para visualizar.</p>' : '<p class="hint">Cadastre uma reserva futura antes de emitir o extrato.</p>';
+  $('#reserve-statement-dialog').showModal();
+  if (futureReserves().length) refreshReserveStatementPreview().catch(error => message('Não foi possível consultar', error.message));
+};
+async function refreshReserveStatementPreview() {
+  const form = $('#reserve-statement-form'), f = form.elements;
+  if (!f.reserveId.value) return;
+  const reserve = futureReserves().find(item => item.id === f.reserveId.value);
+  const report = await window.api.reserveStatement(f.reserveId.value, reserve.name, f.start.value, f.end.value);
+  $('#reserve-statement-preview').innerHTML =
+    `<div class="summary-row"><span>Saldo inicial</span><strong>${money(report.initial)}</strong></div>` +
+    `<div class="summary-row"><span>Entradas no período</span><strong>${money(report.entries)}</strong></div>` +
+    `<div class="summary-row"><span>Saídas no período</span><strong>${money(report.exits)}</strong></div>` +
+    `<div class="summary-row total"><span>Saldo final</span><strong>${money(report.final)}</strong></div>` +
+    (report.rows.length ? report.rows.map(row => `<div class="list-row"><span><strong>${escapeHtml(row.description)}</strong><small>${dateBR(row.date)} · ${row.type === 'increase' || row.type === 'opening' ? 'Entrada' : 'Saída'} · Saldo ${money(row.balance)}</small></span><strong>${row.type === 'decrease' ? '−' : '+'}${money(row.amount)}</strong></div>`).join('') : '<p class="hint">Nenhuma movimentação no período.</p>');
+}
+$('#reserve-statement-form').elements.reserveId.addEventListener('change', () => refreshReserveStatementPreview().catch(error => message('Não foi possível consultar', error.message)));
+$('#reserve-statement-form').elements.start.addEventListener('change', () => refreshReserveStatementPreview().catch(error => message('Não foi possível consultar', error.message)));
+$('#reserve-statement-form').elements.end.addEventListener('change', () => refreshReserveStatementPreview().catch(error => message('Não foi possível consultar', error.message)));
+$('#reserve-statement-form').addEventListener('submit', run(async event => {
+  event.preventDefault();
+  const f = event.currentTarget.elements;
+  const reserve = futureReserves().find(item => item.id === f.reserveId.value);
+  if (!reserve) throw new Error('Selecione uma reserva futura.');
+  await window.api.exportReserveStatement(reserve.id, reserve.name, f.start.value, f.end.value);
+  $('#reserve-statement-dialog').close();
 }));
 let displayedAttachments = [];
 let previewAttachment = null, previewUrl = null;
@@ -722,6 +884,77 @@ $('#attachments-list').addEventListener('click', run(async event => {
   const asPdf = button.dataset.attachmentPdf !== undefined;
   const i = Number(asPdf ? button.dataset.attachmentPdf : button.dataset.attachment);
   await window.api.saveAttachment(displayedAttachments[i].attachment, asPdf);
+}));
+let entryViewAttachments = [];
+function showEntryView(entry) {
+  const typeName = { income: 'Entrada', expense: 'Saída', transfer: 'Transferência' }[entry.type];
+  const fields = [
+    ['Data', dateBR(entry.date)],
+    ['Tipo', typeName],
+    ['Valor', money(entry.amount)],
+    ['Documento / PIX', entry.document || 'Não informado'],
+    ['Conta / origem', labels[entry.account]],
+    ...(entry.type === 'transfer' ? [['Destino', labels[entry.destination]]] : [['Classificação', entry.category || 'Não informada']]),
+    ['Histórico', entry.description],
+    ...(entry.congregationName ? [['Congregação', entry.congregationName]] : []),
+    ...(entry.referenceMonth ? [['Mês de referência', entry.referenceMonth.split('-').reverse().join('/')]] : []),
+    ...(entry.type === 'expense' && entry.reserveUsed ? [['Reserva futura', reserveName(entry.reserveId) || 'Não identificada'], ['Valor usado da reserva', money(entry.reserveUsed)]] : [])
+  ];
+  const fieldHtml = fields.map(([label, value]) => `<div class="entry-view-field"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('');
+  entryViewAttachments = [];
+  if (entry.attachment) entryViewAttachments.push({ label: 'Documento do lançamento', attachment: entry.attachment });
+  for (const receipt of entry.receipts || []) {
+    if (receipt.attachment) entryViewAttachments.push({ label: `Comprovante · ${receipt.company || ''} · ${receipt.document || ''}`.replace(/ · $/, ''), attachment: receipt.attachment });
+    if (receipt.difference?.attachment) entryViewAttachments.push({ label: `Recibo da diferença · ${receipt.company || ''} · ${receipt.document || ''}`.replace(/ · $/, ''), attachment: receipt.difference.attachment });
+  }
+  const receiptHtml = (entry.receipts || []).length
+    ? `<section class="entry-view-section"><h3>Notas e comprovantes</h3>${entry.receipts.map(receipt =>
+      `<div class="entry-view-line"><strong>${escapeHtml(receipt.company)} · ${escapeHtml(receipt.document)}</strong><span>${dateBR(receipt.date)} · ${escapeHtml(receipt.description)} · ${money(receipt.amount)}${receipt.difference ? ` · Diferença ${money(receipt.difference.amount)} (${escapeHtml(receipt.difference.description)})` : ''}</span></div>`).join('')}</section>`
+    : '';
+  const attachmentHtml = entryViewAttachments.length
+    ? `<section class="entry-view-section"><h3>Documentos anexados</h3>${entryViewAttachments.map((item, index) =>
+      `<div class="entry-view-document"><span><strong>${escapeHtml(item.label)}</strong><small>${escapeHtml(item.attachment.name)}</small></span><button type="button" class="secondary" data-entry-view-attachment="${index}">Visualizar</button></div>`).join('')}</section>`
+    : '<p class="hint">Nenhum documento anexado.</p>';
+  $('#entry-view-content').innerHTML = `<div class="entry-view-grid">${fieldHtml}</div>${receiptHtml}${attachmentHtml}`;
+  $('#entry-view-dialog').showModal();
+}
+$('#entry-view-content').addEventListener('click', run(async event => {
+  const button = event.target.closest('[data-entry-view-attachment]');
+  if (!button) return;
+  const item = entryViewAttachments[Number(button.dataset.entryViewAttachment)];
+  if (item) showAttachmentPreview(item.attachment);
+}));
+function showReserveDetail(reserveId) {
+  const reserve = futureReserves().find(item => item.id === reserveId);
+  if (!reserve) throw new Error('Reserva futura não encontrada.');
+  const opening = data.reserveOpenings?.[reserveId] || 0;
+  const movements = (data.reserveMovements || [])
+    .filter(movement => movement.reserveId === reserveId)
+    .map(movement => ({ date: movement.date, description: movement.description, amount: movement.amount, type: movement.type }));
+  for (const entry of data.entries) {
+    if (entry.reserveId === reserveId && entry.reserveUsed) movements.push({
+      date: entry.date,
+      description: entry.description,
+      amount: entry.reserveUsed,
+      type: 'decrease',
+      document: entry.document
+    });
+  }
+  movements.sort((a, b) => a.date.localeCompare(b.date) || a.description.localeCompare(b.description, 'pt-BR'));
+  let balance = opening;
+  const rows = movements.map(movement => {
+    balance += movement.type === 'increase' ? movement.amount : -movement.amount;
+    return `<div class="entry-view-document"><span><strong>${escapeHtml(movement.description)}</strong><small>${dateBR(movement.date)}${movement.document ? ` · Documento ${escapeHtml(movement.document)}` : ''}</small></span><strong class="${movement.type === 'decrease' ? 'amount-expense' : 'amount-income'}">${movement.type === 'decrease' ? '−' : '+'}${money(movement.amount)}</strong></div>`;
+  }).join('');
+  $('#reserve-detail-title').textContent = reserve.name;
+  $('#reserve-detail-content').innerHTML =
+    `<div class="entry-view-grid three-columns"><div class="entry-view-field"><span>Saldo inicial do mês</span><strong>${money(opening)}</strong></div><div class="entry-view-field"><span>Saldo final do mês</span><strong>${money(balance)}</strong></div></div>` +
+    `<section class="entry-view-section"><h3>Movimentações do mês</h3>${rows || '<p class="hint">Nenhuma movimentação neste mês.</p>'}</section>`;
+  $('#reserve-detail-dialog').showModal();
+}
+$('#reserve-summary').addEventListener('click', run(async event => {
+  const button = event.target.closest('[data-reserve-detail]');
+  if (button) showReserveDetail(button.dataset.reserveDetail);
 }));
 function documentCategoryOptions() {
   return '<option value="">Selecione uma classificação</option>' + [...(parameters.documentCategories || [])]

@@ -10,6 +10,7 @@ const { readStatement, unlockPdf, inspectPdf } = require('./lib/statement');
 const { encryptLocal, decryptLocal, encryptTransfer, decryptTransfer } = require('./lib/secrets');
 const { annualAnalysis } = require('./lib/annual');
 const { annualWorkbook } = require('./lib/annual-xlsx');
+const { reserveStatement, reserveStatementPdf } = require('./lib/reserve-statement');
 
 const root = app.isPackaged ? (process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(app.getPath('exe'))) : __dirname;
 const templates = path.join(root, 'Modelo');
@@ -154,6 +155,20 @@ app.whenReady().then(async () => {
     await fs.writeFile(result.filePath, await annualWorkbook(report, type));
     return true;
   });
+  ipcMain.handle('reserve:statement', async (_event, reserveId, reserveName, start, end) =>
+    reserveStatement(root, reserveId, reserveName, start, end));
+  ipcMain.handle('reserve:statement-export', async (_event, reserveId, reserveName, start, end) => {
+    const report = await reserveStatement(root, reserveId, reserveName, start, end);
+    const parameters = await loadParameters(root);
+    const result = await dialog.showSaveDialog({
+      title: 'Emitir extrato da reserva',
+      defaultPath: `extrato-reserva-${reserveName.replace(/[<>:"/\\|?*]/g, '-')}-${start}-${end}.pdf`,
+      filters: [{ name: 'PDF', extensions: ['pdf'] }]
+    });
+    if (result.canceled) return false;
+    await fs.writeFile(result.filePath, await reserveStatementPdf(report, parameters.data));
+    return true;
+  });
   ipcMain.handle('month:save', async (_event, month, data) => {
     validateMonth(month, data);
     await saveMonth(root, month, data);
@@ -193,7 +208,7 @@ app.whenReady().then(async () => {
     validateMonth(month, data);
     await saveMonth(root, month, data);
     const parameters = await loadParameters(root);
-    return exportMonth(data, month, templates, reportDir(root, month), detailed, replaceReports, parameters.data.documentCategories || [], parameters.data.categories.expense);
+    return exportMonth(data, month, templates, reportDir(root, month), detailed, replaceReports, parameters.data.documentCategories || [], parameters.data.categories.expense, parameters.data.futureReserves || []);
   });
   ipcMain.handle('receipt:create', async (_event, month, receipt) => createReceipt(receipt, month, templates, reportDir(root, month)));
   ipcMain.handle('file:open', async (_event, file) => {

@@ -242,15 +242,15 @@ test('S-26 usa fonte fixa e uma linha por comprovante na ordem dos arquivos expo
   assert.doesNotMatch(first.getText(), /Material|01\/12\/2026|\.\.\./);
   assert.equal(form.getTextField('900_62_Text').getText() || '', '');
   const appearance = field => Buffer.from(decodePDFRawStream(doc.context.lookup(field.acroField.getWidgets()[0].getNormalAppearance())).decode()).toString('ascii');
-  assert.match(appearance(first), / 7 Tf/);
+  assert.match(appearance(first), / 8 Tf/);
   assert.match(appearance(form.getTextField('900_1_Text_C')), / 10 Tf/);
   for (const name of ['900_7_Text_C', '900_111_Text_C', '902_54_S26Value', '900_59_Text'])
-    assert.match(appearance(form.getTextField(name)), / 8 Tf/);
+    assert.match(appearance(form.getTextField(name)), name.includes('Text_C') ? / 10 Tf/ : / 8 Tf/);
   const font = await doc.embedFont(require('pdf-lib').StandardFonts.Helvetica);
   for (const field of [first, second]) {
     const text = field.getText();
-    assert.ok(font.widthOfTextAtSize(text, 7) <= 184);
-    const end = font.widthOfTextAtSize(text, 7);
+    assert.ok(font.widthOfTextAtSize(text, 8) <= 184);
+    const end = font.widthOfTextAtSize(text, 8);
     assert.ok(end > 181, `valor não está ao final: ${end}`);
   }
 });
@@ -268,12 +268,35 @@ test('paginação do S-26 preserva uma linha por comprovante e fontes na segunda
   assert.match(next.getText(), /^ {5}Fornecedor - 52\s+R\$/);
   assert.match(form.getTextField('900_60_Text_pagina2').getText(), /^ {5}Fornecedor - 53\s+R\$/);
   const appearance = Buffer.from(decodePDFRawStream(document.context.lookup(next.acroField.getWidgets()[0].getNormalAppearance())).decode()).toString('ascii');
-  assert.match(appearance, / 7 Tf/);
+  assert.match(appearance, / 8 Tf/);
+  for (const name of ['901_1_S26Value', '901_1_S26Value_pagina2', '902_54_S26Value_pagina2', '903_106_S26TotalValue_pagina2']) {
+    const field = form.getTextField(name);
+    const normal = Buffer.from(decodePDFRawStream(document.context.lookup(field.acroField.getWidgets()[0].getNormalAppearance())).decode()).toString('ascii');
+    assert.match(normal, / 8 Tf/, `${name} deve usar fonte 8`);
+  }
 });
 test('S-26 rejeita documento que não cabe sem truncar seu número', async () => {
   const data = blank();
   data.entries = [entry({ receipts: [{ company: 'Fornecedor', document: '9'.repeat(100), date: '2026-12-01', description: 'Material', amount: 100 }] })];
   await assert.rejects(sheet(data, '2026-12', templates, true), /número do documento/i);
+});
+test('S-44 mostra reservas futuras por nome e soma seus saldos sem repetir valores', async () => {
+  const data = blank();
+  data.reserveOpenings = { reforma: 10000, compra: 5000 };
+  data.reserveMovements = [
+    { id: 'm1', type: 'increase', reserveId: 'reforma', date: '2026-12-02', description: 'Aporte', amount: 2000 },
+    { id: 'm2', type: 'decrease', reserveId: 'compra', date: '2026-12-03', description: 'Uso', amount: 1000 }
+  ];
+  const futureReserves = [
+    { id: 'reforma', name: 'Reforma do salão', active: true, startDate: '', endDate: '' },
+    { id: 'compra', name: 'Compra de cadeiras', active: true, startDate: '', endDate: '' }
+  ];
+  const pdf = await PDFDocument.load(await monthlyReport(data, '2026-12', templates, [], futureReserves));
+  const form = pdf.getForm();
+  assert.equal(form.getTextField('900_50_Text').getText(), 'Reforma do salão\nCompra de cadeiras');
+  assert.doesNotMatch(form.getTextField('900_50_Text').getText(), /R\$/);
+  assert.equal(form.getTextField('901_51_S44Spec').getText(), '160.00');
+  assert.equal(form.getTextField('901_54_S44TotalSpec').getText(), '160.00');
 });
 test('preenche S-44 por classificação, preservando cálculo e exibição brasileira', async () => {
   const data = blank();

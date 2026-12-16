@@ -26,6 +26,8 @@ Use **Importar JSON** para abrir um arquivo exportado pelo programa ou um arquiv
 
 Use `npm ci` para instalar as versões registradas no `package-lock.json` e `npm audit` para verificar vulnerabilidades. Evite `npm audit fix --force`: atualizações de versão principal do Electron e do electron-builder devem ser feitas explicitamente, verificando a execução e a geração do portátil.
 
+Ao executar `npm run dist`, o empacotamento verifica as dependências obrigatórias do aplicativo em uma cópia isolada do arquivo `app.asar` e testa a geração e leitura de uma planilha Excel. Se algum pacote estiver ausente, a distribuição falha com a dependência e seu solicitante; corrija a instalação ou a configuração antes de distribuir um novo executável. O teste não altera os dados do usuário.
+
 O projeto mantém o electron-builder estável 26.18.0, com overrides de `tar` e das versões vulneráveis de `minimatch`. Ainda existem alertas transitivos de `glob`, `@electron/asar` e da cadeia Squirrel/`temp`/`rimraf` nessa versão. A configuração gera somente o portátil Windows, não um instalador Squirrel; isso não elimina os alertas nem substitui uma futura atualização das dependências upstream.
 
 ## Utilização

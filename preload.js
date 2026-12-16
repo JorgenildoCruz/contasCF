@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('api', {
   load: month => ipcRenderer.invoke('month:load', month),
   annualAnalysis: (year, adjustment) => ipcRenderer.invoke('annual:load', year, adjustment),
   exportAnnual: (year, type, adjustment, publishers) => ipcRenderer.invoke('annual:export', year, type, adjustment, publishers),
+  reserveStatement: (reserveId, reserveName, start, end) => ipcRenderer.invoke('reserve:statement', reserveId, reserveName, start, end),
+  exportReserveStatement: (reserveId, reserveName, start, end) => ipcRenderer.invoke('reserve:statement-export', reserveId, reserveName, start, end),
   loadParameters: () => ipcRenderer.invoke('parameters:load'),
   saveParameters: data => ipcRenderer.invoke('parameters:save', data),
   encryptPassword: value => ipcRenderer.invoke('password:encrypt', value),

@@ -1,6 +1,6 @@
 {
   "name": "contascf",
-  "version": "1.1.21",
+  "version": "1.1.22",
   "description": "Contas da comissão de funcionamento",
   "main": "index.js",
   "scripts": {
@@ -17,18 +17,22 @@
   },
   "dependencies": {
     "@cantoo/pdf-lib": "^2.11.1",
-    "@capacitor/android": "7.6.7",
+    "@capacitor/android": "^7.6.11",
     "@capacitor/core": "7.6.7",
     "exceljs": "^1.7.0",
     "firebase": "^13.5.0",
+    "glob": "^15.0.5",
+    "lodash.isequal": "^4.5.0",
     "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^6.5.438"
+    "pdfjs-dist": "^6.5.438",
+    "rimraf": "^6.1.5",
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
+    "@capacitor/cli": "7.6.7",
     "electron": "^45.7.0",
-    "electron-builder": "^25.1.8",
-    "fake-indexeddb": "^6.2.5",
-    "@capacitor/cli": "7.6.7"
+    "electron-builder": "^26.0.20",
+    "fake-indexeddb": "^6.2.5"
   },
   "overrides": {
     "tar": "^8.1.7",
@@ -37,6 +41,7 @@
   "build": {
     "appId": "br.org.contascf.desktop",
     "productName": "Contas CF",
+    "afterPack": "build\\verify-package-hook.js",
     "directories": {
       "output": "dist"
     },
