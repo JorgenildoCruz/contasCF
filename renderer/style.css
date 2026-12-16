@@ -4,6 +4,17 @@ dialog:has(form) form{display:flex;flex-direction:column;max-height:92vh}dialog:
 html:has(dialog:modal){overflow:hidden}
 .brand-icon{object-fit:cover}
 .entry-date-status{display:flex;align-items:center;gap:10px}
+.entry-list{display:grid;gap:10px}
+.entry-card{display:grid;grid-template-columns:minmax(125px,1fr) minmax(160px,1.8fr) minmax(120px,1fr) auto auto;gap:12px 16px;align-items:start;padding:15px;border:1px solid #b9c9db;border-left:4px solid #8ca2b9;border-radius:10px;background:#f8fafc}
+.entry-card-income{border-color:#a2cfad;border-left-color:#428557;background:#edf8ef}
+.entry-card-expense{border-color:#e5b0b0;border-left-color:#bb6262;background:#fff0f0}
+.entry-field{min-width:0;overflow-wrap:anywhere}
+.entry-field-label{display:block;color:#65768b;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:7px}
+.entry-field small{display:block;margin-top:5px}
+.entry-amount{text-align:right;white-space:nowrap}
+.entry-card .row-actions{grid-column:1/-1;justify-content:flex-end;flex-wrap:wrap}
+@media(max-width:900px){.entry-card{grid-template-columns:repeat(2,minmax(0,1fr))}.entry-amount{text-align:left}}
+@media(max-width:450px){.entry-card{grid-template-columns:1fr}.entry-card .row-actions{justify-content:flex-start}}
 .entry-status{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;flex:none;border:1px solid;border-radius:10px;box-shadow:inset 0 2px 2px #ffffffd9,inset 0 -2px 3px #00000020,0 3px 4px #1b2c4226}
 .entry-status svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px #00000030)}
 .status-pending{color:#bc2929;border-color:#df9b9b;background:linear-gradient(145deg,#fff5f5,#f4baba)}

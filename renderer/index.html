@@ -24,7 +24,7 @@
     <div id="balances" class="balance-grid"></div>
     <section class="card ledger">
       <div class="section-head"><div><h2>Lançamentos</h2><p>Ordenados por data, tipo e número do documento.</p></div><div class="actions"><button id="read-statement" class="secondary">Ler PDF do Extrato</button><button id="export" class="secondary">↓ Gerar PDFs</button><button id="open-report-folder" class="secondary" hidden>Abrir pasta de Relatórios</button><button id="new-entry-small" class="primary">＋ Lançar</button></div></div>
-      <div class="table-wrap"><table><thead><tr><th>DATA / DOCUMENTO</th><th>HISTÓRICO</th><th>CONTA</th><th>TIPO</th><th class="right">VALOR</th><th></th></tr></thead><tbody id="entries"></tbody></table></div>
+      <div id="entries" class="entry-list" role="list" aria-label="Lançamentos do mês"></div>
       <div id="empty" class="empty" hidden><div>▤</div><strong>Nenhum lançamento neste mês</strong><p>Adicione uma entrada, saída ou transferência para começar.</p></div>
     </section>
     <div class="bottom-grid">

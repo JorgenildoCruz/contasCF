@@ -147,17 +147,25 @@ function entryStatusIcon(entry) {
     : '<path class="status-flag" d="M7 5c4-3 6 3 11 0v9c-5 3-7-3-11 0z" /><path d="M7 5v15" />';
   return `<span class="entry-status status-${status.state}" role="img" aria-label="${escapeHtml(status.description)}" title="${escapeHtml(status.description)}"><svg viewBox="0 0 24 24" aria-hidden="true">${shape}</svg></span>`;
 }
+function renderEntryCard(e) {
+  const difference = e.receipts.length && receiptMath.total(e.receipts) !== e.amount;
+  const hasAttachments = e.attachment || e.receipts.some(r => r.attachment || r.difference?.attachment);
+  return `<article class="entry-card entry-card-${escapeHtml(e.type)}" role="listitem">
+    <div class="entry-field"><span class="entry-field-label">Data / documento</span><div class="entry-date-status">${entryStatusIcon(e)}<div>${dateBR(e.date)}<small>${escapeHtml(e.document)}</small></div></div></div>
+    <div class="entry-field"><span class="entry-field-label">Histórico</span><strong>${escapeHtml(e.description)}</strong><small>${escapeHtml(e.category || 'Transferência entre contas')}${difference ? ' · <span class="warning">Comprovantes divergentes</span>' : ''}</small></div>
+    <div class="entry-field"><span class="entry-field-label">Conta</span>${escapeHtml(labels[e.account])}${e.type === 'transfer' ? ` → ${escapeHtml(labels[e.destination])}` : ''}</div>
+    <div class="entry-field"><span class="entry-field-label">Tipo</span><span class="pill">${{ income: 'Entrada', expense: 'Saída', transfer: 'Transferência' }[e.type]}</span></div>
+    <div class="entry-field entry-amount amount-${escapeHtml(e.type)}"><span class="entry-field-label">Valor</span><strong>${money(e.amount)}</strong></div>
+    <div class="row-actions">${hasAttachments ? `<button data-action="attachments" data-id="${escapeHtml(e.id)}" title="Ver anexos" aria-label="Ver anexos">📎</button>` : ''}<button data-action="view" data-id="${escapeHtml(e.id)}">Visualizar</button><button data-action="edit" data-id="${escapeHtml(e.id)}">Editar</button><button data-action="receipt" data-id="${escapeHtml(e.id)}">Recibo</button><button data-action="delete" data-id="${escapeHtml(e.id)}">Excluir</button></div>
+  </article>`;
+}
 function render() {
   const s = calculate();
   $('#month').value = month;
   for (const key of ['congregation', 'city', 'state', 'address']) $(`#${key}`).value = parameters[key] || '';
   $('#balances').innerHTML = accounts.map(a => `<div class="balance-card"><h3>${labels[a].toUpperCase()}</h3><div class="value">${money(s.closing[a])}</div></div>`).join('');
   const entries = entryOrdering.sortEntries(data.entries);
-  $('#entries').innerHTML = entries.map(e => {
-    const difference = e.receipts.length && receiptMath.total(e.receipts) !== e.amount;
-    const hasAttachments = e.attachment || e.receipts.some(r => r.attachment || r.difference?.attachment);
-    return `<tr><td><div class="entry-date-status">${entryStatusIcon(e)}<div>${dateBR(e.date)}<small>${escapeHtml(e.document)}</small></div></div></td><td><strong>${escapeHtml(e.description)}</strong><small>${escapeHtml(e.category || 'Transferência entre contas')}${difference ? ' · <span class="warning">Comprovantes divergentes</span>' : ''}</small></td><td>${escapeHtml(labels[e.account])}${e.type === 'transfer' ? ` → ${escapeHtml(labels[e.destination])}` : ''}</td><td><span class="pill">${{ income: 'Entrada', expense: 'Saída', transfer: 'Transferência' }[e.type]}</span></td><td class="right amount-${e.type}"><strong>${money(e.amount)}</strong></td><td><div class="row-actions">${hasAttachments ? `<button data-action="attachments" data-id="${escapeHtml(e.id)}" title="Ver anexos" aria-label="Ver anexos">📎</button>` : ''}<button data-action="view" data-id="${escapeHtml(e.id)}">Visualizar</button><button data-action="edit" data-id="${escapeHtml(e.id)}">Editar</button><button data-action="receipt" data-id="${escapeHtml(e.id)}">Recibo</button><button data-action="delete" data-id="${escapeHtml(e.id)}">Excluir</button></div></td></tr>`;
-  }).join('');
+  $('#entries').innerHTML = entries.map(renderEntryCard).join('');
   $('#empty').hidden = !!entries.length;
   $('#summary').innerHTML = accounts.map(a => `<div class="summary-row"><span>${labels[a]}<small> · inicial ${money(data.opening[a])} + ${money(s.incoming[a])} − ${money(s.outgoing[a])}</small></span><strong>${money(s.closing[a])}</strong></div>`).join('') + `<div class="summary-row total"><span>Saldo disponível no fim do mês</span><strong>${money(s.total)}</strong></div>`;
   const namedRows = futureReserves().map(reserve =>

@@ -39,7 +39,7 @@ async function renderer(api = {}) {
     reportError: error => errors.push(error)
   });
   vm.runInContext(await fs.readFile(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8'), context);
-  vm.runInContext('render = () => {}; message = async (_title, text) => { reportError(text); return true; };', context);
+  vm.runInContext('globalThis.originalRender = render; render = () => {}; message = async (_title, text) => { reportError(text); return true; };', context);
   context.initialParameters = blankParameters();
   context.initialParameters.congregation = 'Comissão salva';
   vm.runInContext('parameters = structuredClone(initialParameters); openParameters();', context);
@@ -210,6 +210,31 @@ test('bandeira identifica anexos ausentes e valores divergentes; check identific
       assert.ok(html.includes('title='));
     }
   }
+});
+
+test('lançamentos são apresentados em cards por tipo com dados e ações preservados', async () => {
+  const ui = await renderer();
+  ui.context.testData = blank();
+  ui.context.testData.entries = [
+    { id: 'i', type: 'income', date: '2026-12-01', document: '1', description: 'Doação <A>', category: 'Donativos', account: 'bank', amount: 10000, receipts: [] },
+    { id: 'e', type: 'expense', date: '2026-12-02', document: '2', description: 'Compra', category: 'Material', account: 'other', amount: 5000, receipts: [{ amount: 4000, attachment: { name: 'nota.pdf', data: 'YQ==' } }] },
+    { id: 't', type: 'transfer', date: '2026-12-03', document: '3', description: 'Transferência', account: 'bank', destination: 'other', amount: 2000, receipts: [] }
+  ];
+  ui.evaluate("data = testData; month = '2026-12'; originalRender()");
+  const html = ui.get('#entries').innerHTML;
+  for (const type of ['income', 'expense', 'transfer']) assert.match(html, new RegExp(`entry-card-${type}`));
+  assert.match(html, /Doação &lt;A&gt;/);
+  assert.match(html, /Conta bancária\/cofre → Outra/);
+  assert.match(html, /Comprovantes divergentes/);
+  assert.match(html, /status-pending/);
+  assert.match(html, /data-action="attachments" data-id="e"/);
+  for (const action of ['view', 'edit', 'receipt', 'delete']) {
+    for (const id of ['i', 'e', 't']) assert.match(html, new RegExp(`data-action="${action}" data-id="${id}"`));
+  }
+  assert.equal(ui.get('#empty').hidden, true);
+  ui.evaluate('data.entries = []; originalRender()');
+  assert.equal(ui.get('#entries').innerHTML, '');
+  assert.equal(ui.get('#empty').hidden, false);
 });
 
 test('lista de anexos apresenta valor e histórico de cada documento', async () => {
